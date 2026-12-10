@@ -72,6 +72,26 @@ NAME_DROP = re.compile(
     re.IGNORECASE,
 )
 HOSPITAL_CACHE = RAW / "osmnx_cache" / "938d42680e864ec80e87203a0d4d9be68b7cb78b.json"
+SAME_NAME_M = 150
+NAME_FILLER = {
+    "hospital",
+    "hospitals",
+    "the",
+    "and",
+    "pvt",
+    "ltd",
+    "private",
+    "limited",
+    "of",
+    "sri",
+    "shri",
+    "sree",
+    "dr",
+    "new",
+    "st",
+    "centre",
+    "center",
+}
 FILTERED_FACILITIES = RAW / "facilities_filtered.geojson"
 HEX_RES = 8
 MODES = ("walk", "drive")
@@ -350,6 +370,35 @@ def hospital_tag_table() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def name_words(name: str) -> frozenset[str]:
+    words = re.findall(r"[a-z]+", name.lower())
+    return frozenset(word for word in words if word not in NAME_FILLER and len(word) >= 3)
+
+
+def merge_named_duplicates(points: gpd.GeoDataFrame, meters: float) -> gpd.GeoDataFrame:
+    """One hospital is often mapped twice, as a node and as a building, tens of metres apart."""
+    if len(points) < 2:
+        return points
+    points = points.reset_index(drop=True)
+    projected = points.to_crs(UTM)
+    coords = np.column_stack([projected.geometry.x, projected.geometry.y])
+    words = [name_words(clean_name(name) or "") for name in points["name"]]
+    parent = list(range(len(points)))
+
+    def root(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for first, second in cKDTree(coords).query_pairs(meters):
+        a, b = words[first], words[second]
+        if a and b and (a <= b or b <= a):
+            parent[root(second)] = root(first)
+    keep = sorted({root(index) for index in range(len(points))})
+    return points.iloc[keep].copy()
+
+
 def filtered_hospitals(existing: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     hospitals = existing[existing["service"] == "hospital"][["osmid", "name", "geometry"]].copy()
     hospitals["osmid"] = hospitals["osmid"].astype(str)
@@ -362,9 +411,14 @@ def filtered_hospitals(existing: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         emergency = "" if pd.isna(row.emergency) else str(row.emergency)
         beds = "" if pd.isna(row.beds) else str(row.beds)
         keep.append(keep_hospital(name, healthcare, emergency, beds))
-    kept = merged.loc[keep, ["osmid", "name", "geometry"]].copy()
+    kept = gpd.GeoDataFrame(merged.loc[keep, ["osmid", "name", "geometry"]].copy(), geometry="geometry", crs=hospitals.crs)
+    tagged = len(kept)
+    kept = merge_named_duplicates(kept, SAME_NAME_M)
     kept["service"] = "hospital"
-    log(f"hospitals: {len(hospitals)} before the filter, {len(kept)} kept")
+    log(
+        f"hospitals: {len(hospitals)} before the filter, {tagged} after tags and names, "
+        f"{len(kept)} after merging same-name points within {SAME_NAME_M} m"
+    )
     return kept
 
 

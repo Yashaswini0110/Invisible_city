@@ -3,7 +3,7 @@ wards: 198
 population cells: 2753
 snap rate walk: 99.7%
 snap rate drive: 99.1%
-hospital: 938 in the search area, 919 with a point inside a ward
+hospital: 921 in the search area, 903 with a point inside a ward
   walk median cell 11.7 min, median ward 8.1 min, finite cells 99.7%
   drive median cell 1.6 min, median ward 1.1 min, finite cells 99.1%
 school: 1517 in the search area, 1416 with a point inside a ward

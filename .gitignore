@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Node
+web/node_modules/
+web/dist/
+
+# Large raw OSM / graphs (never upload)
+data/raw/
+
+# Tippecanoe scratch
+data/processed/web_tmp/
+web/public/data/streets.geojsonl
+
+# Local / editor
+.streamlit/secrets.toml
+.DS_Store
+Thumbs.db
+*.log
+.vercel/
+agent-tools/

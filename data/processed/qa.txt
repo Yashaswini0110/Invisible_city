@@ -1,0 +1,20 @@
+QA
+wards: 198
+population cells: 2753
+snap rate walk: 99.7%
+snap rate drive: 99.1%
+hospital: 938 in the search area, 919 with a point inside a ward
+  walk median cell 11.7 min, median ward 8.1 min, finite cells 99.7%
+  drive median cell 1.6 min, median ward 1.1 min, finite cells 99.1%
+school: 1517 in the search area, 1416 with a point inside a ward
+  walk median cell 8.5 min, median ward 7.2 min, finite cells 99.7%
+  drive median cell 1.1 min, median ward 1.0 min, finite cells 99.1%
+park: 1917 in the search area, 1824 with a point inside a ward
+  walk median cell 8.2 min, median ward 7.0 min, finite cells 99.7%
+  drive median cell 1.1 min, median ward 1.0 min, finite cells 99.1%
+metro: 87 in the search area, 80 with a point inside a ward
+  walk median cell 43.9 min, median ward 28.0 min, finite cells 99.7%
+  drive median cell 5.3 min, median ward 3.5 min, finite cells 99.1%
+bus_station: 79 in the search area, 73 with a point inside a ward
+  walk median cell 31.8 min, median ward 22.7 min, finite cells 99.7%
+  drive median cell 3.9 min, median ward 2.9 min, finite cells 99.1%

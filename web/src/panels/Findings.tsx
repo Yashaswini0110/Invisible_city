@@ -13,6 +13,9 @@ import {
   plotConfig,
   type InsightsFile,
 } from "../lib/charts";
+import type { WardProps } from "../lib/lookup";
+import type { Place } from "../places";
+import { Analyst } from "./Analyst";
 import { NetworkPanel } from "./NetworkPanel";
 
 type Block = {
@@ -50,7 +53,13 @@ function Chart({ figure }: { figure: Block["figure"] }) {
   return <div className="chart" ref={ref} />;
 }
 
-export function Findings() {
+type Props = {
+  wards: Map<number, WardProps>;
+  place: Place;
+  onPick: (wardNo: number) => void;
+};
+
+export function Findings({ wards, place, onPick }: Props) {
   const [insights, setInsights] = useState<InsightsFile | null>(null);
 
   useEffect(() => {
@@ -72,15 +81,8 @@ export function Findings() {
     };
   }, []);
 
-  if (!insights) {
-    return (
-      <div className="findings">
-        <p className="findings-loading">Loading findings…</p>
-      </div>
-    );
-  }
-
-  const blocks: Block[] = [
+  const blocks: Block[] = insights
+    ? [
     {
       id: "access",
       reading: accessReading(insights.access),
@@ -115,18 +117,24 @@ export function Findings() {
         "A ward mean can hide a short walk in one corner and a long walk in another. These bars use the ward mean.",
       figure: farFigure(insights.far) as Block["figure"],
     },
-  ];
+  ]
+    : [];
 
   return (
     <div className="findings">
       <div className="findings-inner">
-        {blocks.map((block) => (
-          <section key={block.id} className="finding">
-            <Chart figure={block.figure} />
-            <p className="finding-reading">{block.reading}</p>
-            <p className="finding-limit">{block.limit}</p>
-          </section>
-        ))}
+        <Analyst wards={wards} place={place} onPick={onPick} />
+        {insights ? (
+          blocks.map((block) => (
+            <section key={block.id} className="finding">
+              <Chart figure={block.figure} />
+              <p className="finding-reading">{block.reading}</p>
+              <p className="finding-limit">{block.limit}</p>
+            </section>
+          ))
+        ) : (
+          <p className="finding-limit">Loading the charts…</p>
+        )}
         <NetworkPanel />
       </div>
     </div>

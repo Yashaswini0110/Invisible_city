@@ -5,6 +5,8 @@ A full-screen map of Bengaluru that shows how long it takes people to reach ever
 Live site: [web-kappa-one-87.vercel.app](https://web-kappa-one-87.vercel.app)  
 Local: `http://localhost:5173/` (from the `web/` folder: `npm run dev`)
 
+A click-by-click demo script is in [`USAGE.md`](USAGE.md).
+
 ---
 
 ## What it is supposed to do
@@ -13,9 +15,9 @@ The app answers a planner’s question that a facility count alone cannot:
 
 > A ward can have many hospitals on paper and still be a long walk for the people who live there.
 
-It does this by colouring the **street network** (and optional area / ward layers) by travel time from nearby population cells to the nearest place of each type. You can click any spot, see the minutes, follow the route, and jump to wards where the **count looks kinder than the walk**.
+It colours the **street network** by travel time from nearby population cells to the nearest place of each type. You can search a ward, click any spot, compare the walk with the drive, follow both routes along the roads, and jump to wards where the **count looks kinder than the walk**.
 
-It is a **static browser app**: scores are precomputed; the browser never runs routing algorithms on the full road graph.
+It is a **static browser app**: scores are precomputed. The browser never runs routing algorithms on the full road graph.
 
 ---
 
@@ -23,15 +25,15 @@ It is a **static browser app**: scores are precomputed; the browser never runs r
 
 | Typical city dashboard | This app |
 | --- | --- |
-| Hex blobs or choropleths floating on a blank page | Real Bengaluru basemap (lakes, ring road, neighbourhoods) with streets on top |
-| “How many hospitals per ward?” | “How long is the walk / drive from where people live?” |
-| One map mode | Streets, Area hexes, and Ward-gap ranks as a single-choice switch |
-| Abstract scores | Click a street → spot card + cream route line to the nearest place |
-| Count-only “underserved” lists | **Hidden Gaps**: wards where facility count ranks better than travel time |
+| Hex blobs or choropleths on a blank page | Real Bengaluru basemap, with streets coloured only inside the measured city |
+| “How many hospitals per ward?” | “How long is the walk, and how long is the drive, from where people live?” |
+| One number for the trip | Walk and drive side by side, marked **Faster** and **Nearer** |
+| A straight line for the car | Both routes follow streets. A person marks the start and a pin marks the destination |
+| Count-only “underserved” lists | **Hidden Gaps**: wards where the facility count ranks better than the trip |
 
-**Core uniqueness:** it treats **access as minutes on the network**, not as dots on a map, and it surfaces the mismatch between **supply counts** and **lived travel time**.
+**Core idea:** access is **minutes on the network**, and the useful comparison is whether walking or driving is faster, nearer, or both.
 
-Colour is never the only channel: hover and cards always show minutes; the legend keeps the words “Under 10 / 10 to 20 / Over 20 minutes.”
+Colour is never the only channel. Hover, the city figure, and the spot card always show minutes. The colour key on the map reads “Under 10 / 10 to 20 / Over 20 minutes.”
 
 ---
 
@@ -40,172 +42,156 @@ Colour is never the only channel: hover and cards always show minutes; the legen
 ### 1. Full-screen city map
 
 - Dark OpenFreeMap basemap, north up, fitted to Bengaluru.
-- Page does not scroll on the map view; the map fills the window.
+- The map view does not scroll; the map fills the window.
+- Travel-time colour is clipped to the measured city. Outside that boundary the basemap stays an ordinary road map.
 - Attribution: OpenFreeMap, OpenMapTiles, OpenStreetMap.
 
 ### 2. Street colours (default layer)
 
-- ~635k walk-network edges painted from the nearest **500 m WorldPop cell**.
-- Served as a compact **PMTiles** vector archive (~10 MB), not a giant GeoJSON.
+- Walk-network edges painted from the nearest **500 m WorldPop cell**.
+- Served as a compact **PMTiles** vector archive, not a giant GeoJSON.
 - At the opening zoom you see main roads; zoom in and local streets fill in.
-- Pale cream → short trip; deep orange/red → long trip.
-- Hover a coloured street to see minutes (e.g. `4 min`).
+- Pale cream is a short trip. Deep orange and red are a long trip.
+- Hover lights the **whole ward** under the cursor and shows that ward’s average trip.
 
-### 3. Left panel controls
+### 3. Left panel
 
 - Title: **Invisible City** / **Where to look in Bengaluru**.
-- Tabs: **Map** · **Findings** (remembered in the URL hash: `#map`, `#findings`).
-- Place chips: Hospitals, Schools, Parks, Metro, Bus stations.
-- Mode: **Walk** / **Drive**.
-- Opening sentence that updates with the chip and mode (example: Kempegowda Ward still has a long hospital walk despite many hospitals).
-- Layer switch: **Streets** · **Area** · **Ward gap** (one at a time).
-- Minute legend (or gap legend when Ward gap is on).
-- **?** brings back the intro card.
+- **Search an area**: a filterable box of the 198 ward names. Choosing one flies the map there, flashes the ward boundary for a couple of seconds, and opens the spot card on the most populous cell in that ward.
+- Tabs: **Map** · **Findings** (URL hash `#map` or `#findings`).
+- Place chips: Hospitals, Schools, Parks, Metro, Bus stations. The chips stay available on Findings, because the rankings follow the place you pick.
+- **Walk** / **Drive** as one pair. This sets the street colour and the city figure. The spot card still shows both modes.
+- A large city figure. On Walk it is the share of the city more than 15 minutes from the place. On Drive it is the share within 15 minutes by car, with the walk share underneath.
+- Layer chips: **Streets** · **Area** · **Ward gap**.
+- **Where the count is kinder than the walk**: up to ten wards for the active place and mode.
+- **?** brings the intro card back.
 
 ### 4. Intro card
 
-- First visit: centred explanation of street colour and the “many places, still a long walk” idea.
+- First visit: a short explanation of street colour and the “many places, still a long walk” idea.
 - **Okay** dismisses it and remembers the choice in `localStorage`.
-- Refresh keeps it closed; **?** opens it again.
+- Refresh keeps it closed. **?** opens it again.
 
-### 5. Spot card (click)
+### 5. Colour key
 
-Click the map (street, hex, or empty ground inside the measured area):
+A small key sits on the map, bottom right.
 
-- Snaps to the nearest of ~2,750 population cells.
-- Card (bottom-left of the map, clear of the panel): ward name, large minutes, walk/drive wording, “worse than X% of Bengaluru’s population,” ward average, five place-type rows, nearest place name and straight-line distance.
-- Thin white outline of the selected ward.
-- Esc or **×** closes the card.
-- Far outside the scored city → “Outside the measured area.”
+- Streets and Area: Under 10 minutes, 10 to 20 minutes, Over 20 minutes.
+- Ward gap: Walk kinder than the count, About the same, Count kinder than the walk.
 
-### 6. Route line
+### 6. Spot card
 
-Drawn with the spot card:
+Click the map inside the measured city, or open a ward from search, the gaps list, or Findings. The card sits on the **right**, so it does not cover the left panel.
 
-| Mode | Line | Caption |
-| --- | --- | --- |
-| Walk | Cream line following streets to the place (+ destination dot) | Street path when available |
-| Drive | Straight line cell → facility | “The line is straight. The minutes are the drive.” |
-| Walk path missing | Straight line fallback | “The street path was not stored…” |
+- Ward name and “To a hospital” (or school, park, metro station, bus station).
+- **Walk** and **Drive** together: minutes, straight-line distance, and tags for **Faster** and **Nearer**.
+- A one-line verdict, for example “Drive is faster, and walk is nearer.”
+- If the nearest walk place and the nearest drive place differ, each column names its own place. If they are the same, one “Nearest …” line is enough.
+- Clicking a column sets Walk or Drive for the map as well.
+- **More** reveals the population share this cell is worse than, the ward average, the five place types for the selected mode, and a caption when the stored path is missing.
+- **×** or Esc closes the card.
+- A click far outside the scored city says “Outside the measured area.”
 
-Switching Walk/Drive or place chips **redraws the line**; the minutes on the card stay tied to the selected spot and active place/mode fields.
+**Faster** compares rounded minutes. **Nearer** compares distance, and only appears when the two trips differ by at least 100 metres.
 
-### 7. Hidden Gaps
+### 7. Route
 
-- Collapsed header: **Where the count is kinder than the walk.**
-- Up to ten eligible wards with a positive rank gap for the active place + mode.
-- Row format: `Name · N min · K hospitals` (or schools / parks / …).
-- Click → fly to the ward, outline it, open the spot card on the **highest-population cell** in that ward.
+Drawn with the spot card, along the roads:
 
-### 8. Area layer
+| End | Mark |
+| --- | --- |
+| Start (the population cell) | A person |
+| Destination (the nearest place) | A pin |
 
-- 979 hexes coloured with the same minute ramp as streets.
-- Streets hide while Area is on.
-- Click still snaps to a population cell; the spot card still works.
+Walk uses the stored walk path. Drive uses a stored street path to the nearest **drive** facility. The minutes stay the precomputed drive times. They are free-flow, with no traffic. If a path was not stored, the line falls back to straight and **More** says so.
 
-### 9. Ward gap layer
+### 8. Hidden Gaps
 
-- Ward polygons coloured by rank gap (`gap_{place}_{mode}`).
-- Blue: walk/drive ranks kinder than the facility count.
-- Orange: **count** makes the ward look better served than the trip.
-- Legend replaces the minute legend while this layer is on.
-- Click a ward → same fly-to + card behaviour as the gaps list.
+- Header: **Where the count is kinder than the walk.**
+- Up to ten eligible wards with a positive rank gap for the active place and mode.
+- A row reads like `Name · N min · K hospitals`.
+- Click flies to the ward, outlines it, and opens the card on the highest-population cell there.
 
-### 10. Findings view
+### 9. Area layer
 
-Replaces the map (scroll lives inside the findings page, not the browser chrome):
+- Each ward is one shape, coloured by that ward’s **average** trip for the selected place and mode.
+- Street travel-time colour hides while Area is on.
+- Hover outlines the ward under the cursor.
+
+### 10. Ward gap layer
+
+- Wards coloured by the rank gap between facility count and travel time.
+- Blue: the trip ranks kinder than the count.
+- Grey: about the same.
+- Orange: the **count** makes the ward look better served than the trip.
+- The map key switches to those three labels.
+- Click a ward to fly there and open the card.
+
+### 11. Findings
+
+Replaces the map. The page scrolls. Place chips in the left panel still change the rankings.
+
+First, two lists for the selected place, using each ward’s average trip:
+
+- **A walk comes closest** — the five smallest gaps. On these scores, driving is faster in every ward, so this list is where a walk is only a minute or two behind.
+- **Driving is faster** — the five wards where the car saves the most minutes.
+
+Open a row to return to the map on that ward.
+
+Under the lists, five charts:
 
 1. Share of people more than **15 minutes on foot**, by place type.
-2. Widest **hospital-walk gaps** (horizontal bars).
+2. Widest **hospital-walk gaps**.
 3. Walk time from the centre outward (**Core / Inner / Outer / Edge**).
 4. Share **inside 15 minutes by car and beyond 15 on foot**.
-5. Wards with the most of these walks beyond 15 minutes (bars).
+5. Wards with the most of these walks beyond 15 minutes.
 
-Each block has one reading sentence and a smaller **limits** note (WorldPop sample, free-flow speeds, OSM completeness, etc.).
+Each chart has one reading sentence and a smaller limits note.
 
-### 11. Ward network (under Findings)
+### 12. Ward network (under the charts)
 
 - Collapsed by default.
-- Opens to a Plotly scatter: ward dots sized by population, coloured by hospital-walk gap, with links to the ward that holds the nearest hospital.
-- Sentence on how many wards keep their nearest hospital **inside** the ward.
-
----
-
-## How to use the app
-
-### Quick tour (demo path)
-
-1. Open the site. Read the intro → **Okay**.
-2. Leave **Hospitals** + **Walk** on. Look at the city: centre tends pale; southern / outer areas often warmer.
-3. Switch to **Drive** — most streets go pale; that is the finding (a short drive covers more ground).
-4. Switch to **Metro** on Walk — the map stays warmer; stations are sparse.
-5. Click a street in the centre, then one further south (e.g. toward Electronic City / Begur). Compare metro walk minutes on the card.
-6. Open **Where the count is kinder than the walk** → click **Kempegowda Ward** (or the top row). Watch the fly-to, outline, and card.
-7. Try **Area**, then **Ward gap**, then return to **Streets**.
-8. Open **Findings**, skim the five charts, expand the network block, then return to **Map**.
-
-### Controls cheat sheet
-
-| Control | Effect |
-| --- | --- |
-| Place chips | Recolour map + update opening sentence + rewrite route if a card is open |
-| Walk / Drive | Same, using walk or free-flow drive minutes |
-| Streets / Area / Ward gap | One thematic layer at a time |
-| Map click | Spot card (+ route on Streets/Area) |
-| Gaps row / Ward polygon | Fly to ward + card |
-| Findings tab | Charts; hash becomes `#findings` |
-| ? | Show intro again |
-| Esc / × | Close spot card |
-
-### Run locally
-
-```bash
-cd web
-npm install
-npm run dev
-```
-
-Open the URL Vite prints (usually `http://localhost:5173/`).
-
-Data files live in `web/public/data/` (tiles, cells, wards, facilities, routes, hexes, insights, network). They are produced by `pipeline/export_web.py` from existing scores — scoring itself is not rerun for a normal UI change.
+- Opens a scatter of wards, sized by population and coloured by the hospital-walk gap, with a link to the ward that holds the nearest hospital.
 
 ---
 
 ## What the colours and numbers mean
 
-- **Street / Area colour** = minutes from the nearest 500 m population cell to the nearest place of that type, for Walk or Drive.
-- **Ward average** on the card = population-weighted ward mean (`mean_minutes_*`), not a median.
-- **Worse than X%** = share of sampled WorldPop whose trip is shorter than this cell’s.
-- **Hidden Gap / Ward gap** = rank difference between facility count (or rate) and travel time: positive orange means the **count** flatters the ward relative to the walk/drive.
-- **Drive times** are free-flow from the road graph (no traffic, no wait).
-- **Drive route geometry** is intentionally a straight line; only the **minutes** are the drive model. Walk routes follow stored street polylines when available.
+- **Street colour** is minutes from the nearest 500 m population cell to the nearest place, for Walk or Drive.
+- **Area colour** is the ward’s population-weighted average of those minutes.
+- **City figure** is a share of sampled population: beyond 15 minutes on foot, or within 15 minutes by car.
+- **Worse than X%** (behind More) is the share of sampled population whose trip is shorter than this cell’s.
+- **Hidden Gap / Ward gap** is a rank difference. Orange means the count flatters the ward relative to the trip.
+- **Drive times** are free-flow. There is no traffic and no wait.
+- **Nearer** is straight-line distance between the cell and the facility, not the length of the drawn route.
 
 ---
 
-## Limits (read these with the Findings captions)
+## Limits
 
-- Population is a **500 m WorldPop sample**, not a census block.
-- Everyone in a cell shares one travel time.
-- Places come from **OpenStreetMap** (filtered hospitals, etc.); missing or mis-tagged places change the map.
-- Walk paths in `routes.json` cover stored cell→facility traces; if a path is missing, the UI falls back to a straight line and says so.
-- Edge rings are quartiles of distance from the population-weighted centre of cells, not an official “core” definition.
+- Population is a **500 m WorldPop sample**, not a census block. Everyone in a cell shares one travel time.
+- Places come from **OpenStreetMap**. A missing or mistagged place changes the nearest facility.
+- A ward average can hide a short trip in one corner and a long trip in another.
+- The edge rings on Findings are quartiles of distance from the population-weighted centre of the cells, not an official core.
+- If a street path was not stored, the line is straight and the minutes are unchanged.
 
 ---
 
-## Stack (for context)
+## Stack
 
 | Piece | Choice |
 | --- | --- |
-| UI | Vite + React + TypeScript |
-| Map | MapLibre GL + OpenFreeMap Dark + PMTiles |
-| Charts | Plotly (loaded when Findings opens) |
+| UI | Vite, React, TypeScript |
+| Map | MapLibre GL, OpenFreeMap Dark, PMTiles |
+| Charts | Plotly, loaded when Findings opens |
 | Data export | `pipeline/export_web.py` |
-| Hosting | Static deploy on Vercel (`web/` root); PMTiles served with byte-range support |
+| Drive paths | `pipeline/export_drive_routes.py` (street paths on the walk network; minutes stay the drive scores) |
+| Hosting | Static deploy on Vercel (`web/` root). PMTiles are served with byte-range support |
 
-Scoring / graph build scripts (`build_scores.py`, `audit_places.py`, `bake_streets.py`) and the older Streamlit `app.py` remain in the repo; the **website you use now is the Vite map**, not the hex Plotly page.
+Scoring scripts and the older Streamlit `app.py` remain in the repo. The website is the Vite map.
 
 ---
 
 ## One-line summary
 
-**Invisible City** is a Bengaluru access map that paints streets by walk and drive minutes to everyday places, lets you inspect any spot and its route, and highlights wards where a high facility count still hides a long trip.
+**Invisible City** paints Bengaluru’s streets by the minutes to a hospital, school, park, metro station, or bus station, then lets you compare the walk with the drive and see where a high facility count still hides a long trip.

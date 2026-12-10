@@ -45,6 +45,35 @@ function counted(count: number, place: Place): string {
   return `${count} ${word}`;
 }
 
+export function cityFigure(
+  summary: Summary,
+  place: Place,
+  mode: Mode,
+): { value: string; caption: string; detail: string | null } {
+  const row = summary[place.id];
+  if (mode === "drive") {
+    return {
+      value: percent(1 - row.driveFar),
+      caption: `within 15 minutes of a ${place.noun} by car`,
+      detail: `${percent(row.walkFar)} are still beyond 15 minutes on foot`,
+    };
+  }
+  const top = row.top.walk;
+  let detail: string | null = null;
+  if (top) {
+    const minutes = Math.round(top.minutes);
+    detail =
+      top.count === 0
+        ? `In ${top.ward} the nearest ${place.noun} is ${minutes} minutes away`
+        : `${top.ward} has ${counted(top.count, place)}, and the walk is still ${minutes} minutes`;
+  }
+  return {
+    value: percent(row.walkFar),
+    caption: `of the city is more than 15 minutes from a ${place.noun}`,
+    detail,
+  };
+}
+
 export function openingLine(summary: Summary, place: Place, mode: Mode): string {
   const row = summary[place.id];
   const walkFar = percent(row.walkFar);

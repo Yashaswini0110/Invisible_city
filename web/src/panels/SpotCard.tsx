@@ -1,5 +1,5 @@
+import { useEffect, useState } from "react";
 import {
-  distanceLabel,
   facilityById,
   kmBetween,
   minutesFor,
@@ -29,6 +29,7 @@ type Props = {
   facilities: Map<string, Facility>;
   caption: string | null;
   onClose: () => void;
+  onMode: (mode: Mode) => void;
 };
 
 function formatMinutes(value: number | null): string {
@@ -38,7 +39,52 @@ function formatMinutes(value: number | null): string {
   return `${Math.round(value)} min`;
 }
 
-export function SpotCard({ selection, place, mode, cells, facilities, caption, onClose }: Props) {
+function formatDistance(metres: number): string {
+  if (metres < 1000) {
+    return `${Math.max(1, Math.round(metres))} m`;
+  }
+  if (metres < 10000) {
+    return `${(metres / 1000).toFixed(1)} km`;
+  }
+  return `${Math.round(metres / 1000)} km`;
+}
+
+function modeName(mode: Mode): string {
+  return mode === "walk" ? "Walk" : "Drive";
+}
+
+function compareTrips(walkMin: number | null, driveMin: number | null, walkM: number | null, driveM: number | null) {
+  let faster: Mode | null = null;
+  if (walkMin != null && driveMin != null && Math.round(walkMin) !== Math.round(driveMin)) {
+    faster = walkMin < driveMin ? "walk" : "drive";
+  }
+  let nearer: Mode | null = null;
+  if (walkM != null && driveM != null && Math.abs(walkM - driveM) >= 100) {
+    nearer = walkM < driveM ? "walk" : "drive";
+  }
+  let text = "";
+  if (faster && nearer && faster === nearer) {
+    text = `${modeName(faster)} is faster and nearer.`;
+  } else if (faster && nearer) {
+    text = `${modeName(faster)} is faster, and ${modeName(nearer).toLowerCase()} is nearer.`;
+  } else if (faster) {
+    text = `${modeName(faster)} is faster.`;
+  } else if (nearer && walkMin != null && driveMin != null) {
+    text = `Same time. ${modeName(nearer)} is nearer.`;
+  } else if (walkMin != null && driveMin != null && walkM != null && driveM != null) {
+    text = "Walk and drive are about the same.";
+  }
+  return { faster, nearer, text };
+}
+
+export function SpotCard({ selection, place, mode, cells, facilities, caption, onClose, onMode }: Props) {
+  const [more, setMore] = useState(false);
+  const cellId = selection.kind === "cell" ? selection.cell.id : "outside";
+
+  useEffect(() => {
+    setMore(false);
+  }, [cellId]);
+
   if (selection.kind === "outside") {
     return (
       <aside className="spot" role="dialog" aria-label="Outside the measured area">
@@ -55,13 +101,51 @@ export function SpotCard({ selection, place, mode, cells, facilities, caption, o
   const share =
     minutes === null ? null : worseThanShare(cells, fieldFor(place, mode) as keyof Cell, minutes);
   const average = wardMean(ward, place, mode);
-  const facility = facilityById(facilities, nearestId(cell, place, mode), place.id);
-  const how = mode === "drive" ? "by car" : "on foot";
   const rows = spotRows(cell, mode);
-  const away =
-    facility == null
-      ? null
-      : distanceLabel(kmBetween(cell.lon, cell.lat, facility.lon, facility.lat) * 1000);
+  const walkMinutes = minutesFor(cell, place, "walk");
+  const driveMinutes = minutesFor(cell, place, "drive");
+  const walkFacility = facilityById(facilities, nearestId(cell, place, "walk"), place.id);
+  const driveFacility = facilityById(facilities, nearestId(cell, place, "drive"), place.id);
+  const walkMetres = walkFacility
+    ? kmBetween(cell.lon, cell.lat, walkFacility.lon, walkFacility.lat) * 1000
+    : null;
+  const driveMetres = driveFacility
+    ? kmBetween(cell.lon, cell.lat, driveFacility.lon, driveFacility.lat) * 1000
+    : null;
+  const comparison = compareTrips(walkMinutes, driveMinutes, walkMetres, driveMetres);
+  const samePlace = walkFacility?.id === driveFacility?.id;
+  const shown = mode === "drive" ? driveFacility : walkFacility;
+
+  const choice = (choiceMode: Mode, choiceMinutes: number | null, metres: number | null, facility: Facility | null) => {
+    const tags = [
+      comparison.faster === choiceMode ? "Faster" : null,
+      comparison.nearer === choiceMode ? "Nearer" : null,
+    ].filter((tag): tag is string => tag != null);
+    return (
+      <button
+        type="button"
+        className={mode === choiceMode ? "on" : undefined}
+        aria-pressed={mode === choiceMode}
+        onClick={() => onMode(choiceMode)}
+      >
+        <span className="choice-mode">{modeName(choiceMode)}</span>
+        <span className="choice-min">{formatMinutes(choiceMinutes)}</span>
+        <span className="choice-meta">{metres == null ? "—" : formatDistance(metres)}</span>
+        {tags.length > 0 ? (
+          <span className="choice-tags">
+            {tags.map((tag) => (
+              <span key={tag} className={tag === "Faster" ? "choice-tag" : "choice-tag near"}>
+                {tag}
+              </span>
+            ))}
+          </span>
+        ) : null}
+        {!samePlace && facility ? (
+          <span className="choice-name">{facility.name?.trim() || "Unnamed"}</span>
+        ) : null}
+      </button>
+    );
+  };
 
   return (
     <aside className="spot" role="dialog" aria-label="This spot">
@@ -69,29 +153,40 @@ export function SpotCard({ selection, place, mode, cells, facilities, caption, o
         ×
       </button>
       <p className="spot-ward">{ward?.ward_name ?? "This spot"}</p>
-      <p className="spot-minutes">{minutes === null ? "No route" : `${Math.round(minutes)} min`}</p>
-      <p className="spot-how">
-        {how}, to a {place.noun}
-      </p>
-      {share !== null ? (
-        <p className="spot-line">Worse than {Math.round(share * 100)}% of Bengaluru&apos;s population.</p>
+      <p className="spot-how">To a {place.noun}</p>
+      <div className="choice" role="group" aria-label="Walk or drive">
+        {choice("walk", walkMinutes, walkMetres, walkFacility)}
+        {choice("drive", driveMinutes, driveMetres, driveFacility)}
+      </div>
+      {comparison.text ? <p className="choice-verdict">{comparison.text}</p> : null}
+      {samePlace && shown ? (
+        <p className="spot-place">Nearest {place.noun}: {shown.name?.trim() || "Unnamed"}.</p>
       ) : null}
-      {average !== null ? <p className="spot-line">Ward average, {Math.round(average)} min.</p> : null}
-      <ul className="spot-rows">
-        {rows.map(({ place: rowPlace, minutes: rowMinutes }) => (
-          <li key={rowPlace.id} className={rowPlace.id === place.id ? "on" : undefined}>
-            <span>{rowPlace.label}</span>
-            <span>{formatMinutes(rowMinutes)}</span>
-          </li>
-        ))}
-      </ul>
-      {facility ? (
-        <p className="spot-place">
-          Nearest {place.noun}: {facility.name?.trim() || "Unnamed"}
-          {away ? `, ${away}` : ""}.
-        </p>
+      <button
+        type="button"
+        className="spot-more"
+        aria-expanded={more}
+        onClick={() => setMore((open) => !open)}
+      >
+        {more ? "Less" : "More"}
+      </button>
+      {more ? (
+        <>
+          {share !== null ? (
+            <p className="spot-line">Worse than {Math.round(share * 100)}% of Bengaluru&apos;s population.</p>
+          ) : null}
+          {average !== null ? <p className="spot-line">Ward average, {Math.round(average)} min.</p> : null}
+          <ul className="spot-rows">
+            {rows.map(({ place: rowPlace, minutes: rowMinutes }) => (
+              <li key={rowPlace.id} className={rowPlace.id === place.id ? "on" : undefined}>
+                <span>{rowPlace.label}</span>
+                <span>{formatMinutes(rowMinutes)}</span>
+              </li>
+            ))}
+          </ul>
+          {caption ? <p className="spot-caption">{caption}</p> : null}
+        </>
       ) : null}
-      {caption ? <p className="spot-caption">{caption}</p> : null}
     </aside>
   );
 }

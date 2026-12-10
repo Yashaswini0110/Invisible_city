@@ -1,6 +1,6 @@
 import type { Config, Data, Layout } from "plotly.js";
 
-const PAPER = "#0c0c0c";
+const PAPER = "#14161c";
 const INK = "#f2f2f2";
 const GRID = "#2a2e38";
 

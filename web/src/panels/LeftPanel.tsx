@@ -1,21 +1,10 @@
-import { GapsPanel } from "./GapsPanel";
 import type { GapRow } from "../lib/gaps";
-import { PLACES, openingLine, type Mode, type Place, type Summary } from "../places";
+import { PLACES, cityFigure, type Mode, type Place, type Summary } from "../places";
+import { AreaSearch, type AreaOption } from "./AreaSearch";
+import { GapsPanel } from "./GapsPanel";
 
 export type LayerId = "streets" | "area" | "ward_gap";
 export type ViewId = "map" | "findings";
-
-const MINUTE_STOPS = [
-  { color: "#fef0d9", label: "Under 10 minutes" },
-  { color: "#fdcc8a", label: "10 to 20 minutes" },
-  { color: "#d7301f", label: "Over 20 minutes" },
-];
-
-const GAP_STOPS = [
-  { color: "#0072B2", label: "Walk kinder than the count" },
-  { color: "#d0d0d0", label: "About the same" },
-  { color: "#E69F00", label: "Count kinder than the walk" },
-];
 
 const LAYERS: { id: LayerId; label: string }[] = [
   { id: "streets", label: "Streets" },
@@ -31,12 +20,14 @@ type Props = {
   summary: Summary | null;
   gaps: GapRow[];
   gapsOpen: boolean;
+  areas: AreaOption[];
   onView: (view: ViewId) => void;
   onPlace: (place: Place) => void;
   onMode: (mode: Mode) => void;
   onLayer: (layer: LayerId) => void;
   onGapsToggle: () => void;
   onGapPick: (wardNo: number) => void;
+  onAreaPick: (wardNo: number) => void;
   onHelp: () => void;
 };
 
@@ -48,15 +39,17 @@ export function LeftPanel({
   summary,
   gaps,
   gapsOpen,
+  areas,
   onView,
   onPlace,
   onMode,
   onLayer,
   onGapsToggle,
   onGapPick,
+  onAreaPick,
   onHelp,
 }: Props) {
-  const gapLegend = layer === "ward_gap";
+  const figure = summary ? cityFigure(summary, place, mode) : null;
 
   return (
     <aside className="panel">
@@ -67,6 +60,7 @@ export function LeftPanel({
         </button>
       </div>
       <h1>Where to look in Bengaluru</h1>
+      <AreaSearch areas={areas} onPick={onAreaPick} />
       <div className="tabs" role="tablist" aria-label="View">
         <button
           type="button"
@@ -87,21 +81,21 @@ export function LeftPanel({
           Findings
         </button>
       </div>
+      <div className="chips" role="group" aria-label="Look near a">
+          {PLACES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={item.id === place.id ? "chip on" : "chip"}
+              aria-pressed={item.id === place.id}
+              onClick={() => onPlace(item)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       {view === "map" ? (
         <>
-          <div className="chips" role="group" aria-label="Look near a">
-            {PLACES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={item.id === place.id ? "chip on" : "chip"}
-                aria-pressed={item.id === place.id}
-                onClick={() => onPlace(item)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
           <div className="modes" role="group" aria-label="How you travel">
             <button
               type="button"
@@ -120,7 +114,13 @@ export function LeftPanel({
               Drive
             </button>
           </div>
-          {summary ? <p className="opening">{openingLine(summary, place, mode)}</p> : null}
+          {figure ? (
+            <div className="figure">
+              <p className="figure-value">{figure.value}</p>
+              <p className="figure-caption">{figure.caption}</p>
+              {figure.detail ? <p className="figure-detail">{figure.detail}</p> : null}
+            </div>
+          ) : null}
           <div className="layers" role="group" aria-label="Map layer">
             {LAYERS.map((item) => (
               <button
@@ -134,18 +134,12 @@ export function LeftPanel({
               </button>
             ))}
           </div>
-          <ul className="legend">
-            {(gapLegend ? GAP_STOPS : MINUTE_STOPS).map((stop) => (
-              <li key={stop.label}>
-                <span className="swatch" style={{ background: stop.color }} />
-                {stop.label}
-              </li>
-            ))}
-          </ul>
           <p className="legend-note">
-            {gapLegend
+            {layer === "ward_gap"
               ? "Orange means the count makes the ward look better served than the trip."
-              : "Street colours come from the nearest 500 m population cell, so they change in blocks."}
+              : layer === "area"
+                ? "Each ward is one shape, coloured by its average trip. Hover outlines the ward under the cursor."
+                : "Hover lights the whole ward under the cursor, using that ward's average trip."}
           </p>
           <GapsPanel
             place={place}
@@ -156,7 +150,10 @@ export function LeftPanel({
           />
         </>
       ) : (
-        <p className="opening">Five charts from the same scores. Scroll inside this page, then return to the map.</p>
+        <p className="opening">
+          The lists show where a drive saves the most time, and where a walk comes closest. The charts use the same
+          scores.
+        </p>
       )}
     </aside>
   );

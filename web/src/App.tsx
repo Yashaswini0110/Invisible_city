@@ -12,12 +12,15 @@ import { routeCaption, routeForSpot, type RoutesFile } from "./lib/route";
 import { CityMap, type FlyTo } from "./map/CityMap";
 import { Findings } from "./panels/Findings";
 import { dismissIntro, introIsOpen, IntroCard } from "./panels/IntroCard";
+import type { AreaOption } from "./panels/AreaSearch";
 import { LeftPanel, type LayerId, type ViewId } from "./panels/LeftPanel";
+import { MapKey } from "./panels/MapKey";
 import { SpotCard, type SpotSelection } from "./panels/SpotCard";
 import { PLACES, type Mode, type Place, type Summary } from "./places";
 
 function viewFromHash(): ViewId {
-  return window.location.hash.replace(/^#/, "") === "findings" ? "findings" : "map";
+  const hash = window.location.hash.replace(/^#/, "");
+  return hash === "findings" || hash === "analyst" ? "findings" : "map";
 }
 
 function gapLimitFor(wards: Map<number, WardProps>, place: Place, mode: Mode): number {
@@ -45,6 +48,7 @@ export function App() {
   const [wardIndex, setWardIndex] = useState<Map<number, WardProps>>(new Map());
   const [facilities, setFacilities] = useState<Map<string, Facility>>(new Map());
   const [routes, setRoutes] = useState<RoutesFile>({});
+  const [driveRoutes, setDriveRoutes] = useState<RoutesFile>({});
   const [selection, setSelection] = useState<SpotSelection | null>(null);
   const [gapsOpen, setGapsOpen] = useState(false);
   const [flyTo, setFlyTo] = useState<FlyTo | null>(null);
@@ -56,6 +60,15 @@ export function App() {
     return selection.cell.w ?? null;
   }, [selection]);
 
+  const areas = useMemo<AreaOption[]>(() => {
+    const list = [...wardIndex.values()].map((ward) => ({
+      wardNo: Number(ward.ward_no),
+      name: String(ward.ward_name),
+    }));
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }, [wardIndex]);
+
   const gaps = useMemo(() => hiddenGaps(wardIndex, place, mode), [wardIndex, place, mode]);
   const gapLimit = useMemo(() => gapLimitFor(wardIndex, place, mode), [wardIndex, place, mode]);
 
@@ -63,12 +76,16 @@ export function App() {
     if (!selection || selection.kind !== "cell") {
       return null;
     }
-    return routeForSpot(selection.cell, place, mode, routes, facilities);
-  }, [selection, place, mode, routes, facilities]);
+    return routeForSpot(selection.cell, place, mode, routes, facilities, driveRoutes);
+  }, [selection, place, mode, routes, facilities, driveRoutes]);
 
   const caption = useMemo(() => routeCaption(mode, route), [mode, route]);
 
   useEffect(() => {
+    if (window.location.hash.replace(/^#/, "") === "analyst") {
+      window.location.replace("#findings");
+    }
+    setView(viewFromHash());
     const onHash = () => setView(viewFromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -110,15 +127,19 @@ export function App() {
       fetch("/data/routes.json")
         .then((response) => (response.ok ? response.json() : {}))
         .catch(() => ({})),
+      fetch("/data/drive_routes.json")
+        .then((response) => (response.ok ? response.json() : {}))
+        .catch(() => ({})),
       fetch("/data/hexes.geojson")
         .then((response) => (response.ok ? response.json() : null))
         .catch(() => null),
     ])
       .then(
-        ([cellList, wardCollection, facilityList, routeFile, hexCollection]: [
+        ([cellList, wardCollection, facilityList, routeFile, driveRouteFile, hexCollection]: [
           Cell[],
           GeoJSON.FeatureCollection,
           Facility[],
+          RoutesFile,
           RoutesFile,
           GeoJSON.FeatureCollection | null,
         ]) => {
@@ -130,6 +151,7 @@ export function App() {
           setWardIndex(indexWards(wardCollection.features));
           setFacilities(indexFacilities(facilityList));
           setRoutes(routeFile ?? {});
+          setDriveRoutes(driveRouteFile ?? {});
           setHexesGeo(hexCollection);
         },
       )
@@ -140,6 +162,7 @@ export function App() {
           setWardIndex(new Map());
           setFacilities(new Map());
           setRoutes({});
+          setDriveRoutes({});
           setHexesGeo(null);
         }
       });
@@ -173,7 +196,7 @@ export function App() {
       if (feature) {
         const bounds = featureBounds(feature);
         if (bounds) {
-          setFlyTo({ key: Date.now(), bounds });
+          setFlyTo({ key: Date.now(), bounds, wardNo });
         }
       }
     }
@@ -209,27 +232,41 @@ export function App() {
           onWardClick={(wardNo) => openWard(wardNo, true)}
         />
       ) : (
-        <Findings />
+        <Findings
+          wards={wardIndex}
+          place={place}
+          onPick={(wardNo) => {
+            setViewAndHash("map");
+            openWard(wardNo, true);
+          }}
+        />
       )}
-      <LeftPanel
-        view={view}
-        place={place}
-        mode={mode}
-        layer={layer}
-        summary={summary}
-        gaps={gaps}
-        gapsOpen={gapsOpen}
-        onView={setViewAndHash}
-        onPlace={setPlace}
-        onMode={setMode}
-        onLayer={setLayer}
-        onGapsToggle={() => setGapsOpen((value) => !value)}
-        onGapPick={(wardNo) => {
-          setViewAndHash("map");
-          openWard(wardNo, true);
-        }}
-        onHelp={() => setIntroOpen(true)}
-      />
+      <div className="dock">
+        <LeftPanel
+          view={view}
+          place={place}
+          mode={mode}
+          layer={layer}
+          summary={summary}
+          gaps={gaps}
+          gapsOpen={gapsOpen}
+          areas={areas}
+          onView={setViewAndHash}
+          onPlace={setPlace}
+          onMode={setMode}
+          onLayer={setLayer}
+          onGapsToggle={() => setGapsOpen((value) => !value)}
+          onGapPick={(wardNo) => {
+            setViewAndHash("map");
+            openWard(wardNo, true);
+          }}
+          onAreaPick={(wardNo) => {
+            setViewAndHash("map");
+            openWard(wardNo, true);
+          }}
+          onHelp={() => setIntroOpen(true)}
+        />
+      </div>
       {view === "map" && selection ? (
         <SpotCard
           selection={selection}
@@ -239,8 +276,10 @@ export function App() {
           facilities={facilities}
           caption={caption}
           onClose={() => setSelection(null)}
+          onMode={setMode}
         />
       ) : null}
+      {view === "map" ? <MapKey layer={layer} /> : null}
       {introOpen ? (
         <IntroCard
           onDismiss={() => {

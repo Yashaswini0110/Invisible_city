@@ -82,7 +82,13 @@ npm run build
 npm run preview
 ```
 
-Vercel root directory should be `web/`. `vercel.json` sets PMTiles `Content-Type` and `Accept-Ranges` so byte-range tile reads work.
+### Deploy from GitHub (automatic)
+
+Pushes to `main` deploy production via GitHub Actions (`.github/workflows/deploy.yml`) into the Vercel project **invisible-city**. You do not need to run `vercel` from your laptop for updates — push to GitHub and the site rebuilds.
+
+Vercel root for this app is the `web/` folder. `web/vercel.json` sets PMTiles `Content-Type` and `Accept-Ranges` so byte-range tile reads work.
+
+**Live:** [https://web-kappa-one-87.vercel.app](https://web-kappa-one-87.vercel.app) (also listed under the Vercel project **invisible-city**)
 
 ---
 
